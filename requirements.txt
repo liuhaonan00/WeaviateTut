@@ -1,3 +1,4 @@
- weaviate-client==4.17.0
- trustrag==0.0.15
- numpy==2.3.4
+weaviate-client==4.17.0
+trustrag==0.0.15
+numpy==2.3.4
+sentence-transformers==5.1.2

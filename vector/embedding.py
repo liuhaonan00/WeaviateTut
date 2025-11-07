@@ -383,7 +383,7 @@ class WeaviateText2VecEmbedding(EmbeddingGenerator):
     def __init__(
             self,
             weaviate_client,
-            temp_collection_name: str = "__temp_vectorize_collection",
+            temp_collection_name: str = "TempVectorizeCollection",
             embedding_size: int = 384
     ):
         """
@@ -392,10 +392,23 @@ class WeaviateText2VecEmbedding(EmbeddingGenerator):
         Args:
             weaviate_client: Weaviate client instance (required)
             temp_collection_name: Name for temporary collection used for vectorization
+                               (must start with uppercase letter, cannot start with underscore)
             embedding_size: Dimension of embeddings (384 for multi-qa-MiniLM-L6-cos-v1)
         """
         if weaviate_client is None:
             raise ValueError("weaviate_client is required for WeaviateText2VecEmbedding")
+        
+        # Validate collection name - Weaviate requires names to start with uppercase letter
+        if temp_collection_name and temp_collection_name[0].islower():
+            # Convert to PascalCase if needed
+            temp_collection_name = temp_collection_name[0].upper() + temp_collection_name[1:]
+        elif temp_collection_name and temp_collection_name[0] == '_':
+            # Remove leading underscores and capitalize
+            temp_collection_name = temp_collection_name.lstrip('_')
+            if temp_collection_name:
+                temp_collection_name = temp_collection_name[0].upper() + temp_collection_name[1:] if len(temp_collection_name) > 1 else temp_collection_name.upper()
+            else:
+                temp_collection_name = "TempVectorizeCollection"
         
         self.client = weaviate_client
         self.temp_collection_name = temp_collection_name
@@ -410,19 +423,50 @@ class WeaviateText2VecEmbedding(EmbeddingGenerator):
         try:
             # Check if temp collection exists
             collections = self.client.collections.list_all()
-            if self.temp_collection_name.lower() not in [c.lower() for c in collections]:
-                # Create temp collection with vectorizer
+            if self.temp_collection_name not in collections:
+                # Create temp collection with vectorizer using the new vector_config API
                 import weaviate.classes.config as wc
-                self.client.collections.create(
-                    name=self.temp_collection_name,
-                    vectorizer_config=wc.Configure.Vectorizer.text2vec_transformers(),
-                    properties=[
+
+                vector_config_value = None
+
+                # Prefer the newer Configure.Vector helper if available
+                if hasattr(wc.Configure, "Vector") and hasattr(wc.Configure.Vector, "text2vec_transformers"):
+                    try:
+                        vector_config_value = wc.Configure.Vector.text2vec_transformers()
+                    except Exception:
+                        vector_config_value = None
+
+                # Fall back to the legacy helper but still pass the result via vector_config
+                if vector_config_value is None and hasattr(wc.Configure, "Vectorizer") and hasattr(wc.Configure.Vectorizer, "text2vec_transformers"):
+                    try:
+                        vector_config_value = wc.Configure.Vectorizer.text2vec_transformers()
+                    except Exception:
+                        vector_config_value = None
+
+                # As a last resort, provide a minimal configuration
+                if vector_config_value is None:
+                    vector_config_value = {"vectorizer": "text2vec-transformers"}
+
+                # Ensure the structure matches the new vector_config format (dict keyed by vector name)
+                if isinstance(vector_config_value, dict) and "default" in vector_config_value:
+                    vector_config = vector_config_value
+                else:
+                    vector_config = {"default": vector_config_value} if vector_config_value is not None else None
+
+                create_kwargs = {
+                    "name": self.temp_collection_name,
+                    "properties": [
                         wc.Property(
                             name="text",
                             data_type=wc.DataType.TEXT
                         )
                     ]
-                )
+                }
+
+                if vector_config is not None:
+                    create_kwargs["vector_config"] = vector_config
+
+                self.client.collections.create(**create_kwargs)
             self._temp_collection_created = True
         except Exception as e:
             print(f"Warning: Could not create temp collection: {e}")
@@ -510,6 +554,31 @@ class WeaviateText2VecEmbedding(EmbeddingGenerator):
             self.embedding_size = embeddings_array.shape[1]
         
         return embeddings_array
+
+    # --- Query utilities -------------------------------------------------
+
+    def supports_near_text(self) -> bool:
+        """Indicate that this embedding generator can delegate queries to near_text."""
+        return True
+
+    def search_with_near_text(
+            self,
+            collection,
+            text: str,
+            limit: int,
+            query_filter
+    ):
+        """Execute a near_text search using Weaviate's query pipeline."""
+        query_kwargs = {
+            "query": text,
+            "limit": limit,
+            "return_metadata": MetadataQuery(distance=True)
+        }
+
+        if query_filter is not None:
+            query_kwargs["filters"] = query_filter
+
+        return collection.query.near_text(**query_kwargs)
 
 
 class EmbeddingFactory:

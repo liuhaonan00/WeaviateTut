@@ -55,6 +55,7 @@ class WeaviateEngine:
         try:
             collections = self.client.collections.list_all()
             collection_names = [c.lower() for c in collections]
+            print(f"collection_names = {collection_names}")
             return self.collection_name in collection_names
         except Exception as e:
             print(f"Error checking collection existence: {e}")
@@ -63,49 +64,80 @@ class WeaviateEngine:
     def _create_collection(self):
         """Create a new collection in Weaviate with text2vec-transformers vectorizer."""
         try:
-            # Check if text2vec-transformers module is available
-            # If so, configure it for auto-vectorization
-            vectorizer_config = None
-            try:
-                # Try to use text2vec-transformers if available
-                vectorizer_config = wc.Configure.Vectorizer.text2vec_transformers()
-            except:
-                # If not available, collection will be created without auto-vectorization
-                # and we'll need to provide vectors manually
-                pass
+            # Build collection creation arguments
+            properties = [
+                wc.Property(
+                    name="text",
+                    data_type=wc.DataType.TEXT
+                ),
+                wc.Property(
+                    name="title",
+                    data_type=wc.DataType.TEXT,
+                    skip_vectorization=True
+                ),
+                # Add additional properties for the document metadata
+                wc.Property(
+                    name="name",
+                    data_type=wc.DataType.TEXT,
+                    skip_vectorization=True
+                ),
+                wc.Property(
+                    name="city",
+                    data_type=wc.DataType.TEXT,
+                    skip_vectorization=True
+                ),
+                wc.Property(
+                    name="link",
+                    data_type=wc.DataType.TEXT,
+                    skip_vectorization=True
+                ),
+            ]
             
-            self.client.collections.create(
-                name=self.collection_name,
-                vectorizer_config=vectorizer_config,  # Use text2vec-transformers if available
-                # Define properties of metadata
-                properties=[
-                    wc.Property(
-                        name="text",
-                        data_type=wc.DataType.TEXT
-                    ),
-                    wc.Property(
-                        name="title",
-                        data_type=wc.DataType.TEXT,
-                        skip_vectorization=True
-                    ),
-                    # Add additional properties for the document metadata
-                    wc.Property(
-                        name="name",
-                        data_type=wc.DataType.TEXT,
-                        skip_vectorization=True
-                    ),
-                    wc.Property(
-                        name="city",
-                        data_type=wc.DataType.TEXT,
-                        skip_vectorization=True
-                    ),
-                    wc.Property(
-                        name="link",
-                        data_type=wc.DataType.TEXT,
-                        skip_vectorization=True
-                    ),
-                ]
-            )
+            # Build vector configuration using the new vector_config API to avoid Dep024 warnings
+            vector_config_dict = None
+
+            # Prefer Configure.Vectors helper if available (already returns full vector config)
+            if hasattr(wc.Configure, "Vectors") and hasattr(wc.Configure.Vectors, "text2vec_transformers"):
+                try:
+                    vector_config_obj = wc.Configure.Vectors.text2vec_transformers()
+                    vector_config_dict = vector_config_obj._to_dict()
+                except Exception:
+                    vector_config_dict = None
+
+            # Fallback: build config from vectorizer helper
+            if vector_config_dict is None and hasattr(wc.Configure, "Vectorizer") and hasattr(wc.Configure.Vectorizer, "text2vec_transformers"):
+                try:
+                    vectorizer_dict = wc.Configure.Vectorizer.text2vec_transformers()._to_dict()
+                    vector_config_dict = {
+                        "vectorizer": {
+                            "text2vec-transformers": vectorizer_dict
+                        },
+                        "vectorIndexType": "hnsw"
+                    }
+                except Exception:
+                    vector_config_dict = None
+
+            # Last resort: minimal config
+            if vector_config_dict is None:
+                vector_config_dict = {
+                    "vectorizer": {
+                        "text2vec-transformers": {}
+                    },
+                    "vectorIndexType": "hnsw"
+                }
+
+            vector_config = {"default": vector_config_dict} if vector_config_dict is not None else None
+
+            # Build dict config for create_from_dict to use maintained API
+            collection_dict = {
+                "class": self.collection_name,
+                "properties": [prop._to_dict() for prop in properties]
+            }
+
+            if vector_config is not None:
+                collection_dict["vectorConfig"] = vector_config
+
+            self.client.collections.create_from_dict(collection_dict)
         except Exception as e:
             print(f"Error creating collection: {e}")
             raise
@@ -196,19 +228,40 @@ class WeaviateEngine:
             # Convert results to the same format
         payloads = []
         for obj in results.objects:
-            # Extract all properties from the object
-            payload = dict(obj.properties) if hasattr(obj.properties, '__dict__') else {}
-            if not payload and hasattr(obj, 'properties'):
-                # Fallback: try to access properties directly
+            props = obj.properties if hasattr(obj, "properties") else None
+
+            if props is None:
+                payload = {}
+            elif isinstance(props, dict):
+                payload = dict(props)
+            elif hasattr(props, "model_dump"):
+                # Pydantic models (Weaviate >=1.24) expose model_dump
+                payload = props.model_dump()
+            elif hasattr(props, "__dict__"):
                 payload = {
-                    'text': getattr(obj.properties, 'text', ''),
-                    'name': getattr(obj.properties, 'name', ''),
-                    'city': getattr(obj.properties, 'city', ''),
-                    'link': getattr(obj.properties, 'link', ''),
-                    'title': getattr(obj.properties, 'title', ''),
+                    key: value
+                    for key, value in props.__dict__.items()
+                    if not key.startswith("_")
                 }
-            # Add distance metadata
-            payload['_distance'] = obj.metadata.distance if hasattr(obj.metadata, 'distance') else None
+            else:
+                payload = {
+                    "text": getattr(props, "text", ""),
+                    "name": getattr(props, "name", ""),
+                    "city": getattr(props, "city", ""),
+                    "link": getattr(props, "link", ""),
+                    "title": getattr(props, "title", ""),
+                }
+
+            # Distance metadata
+            if hasattr(obj, "metadata") and getattr(obj.metadata, "distance", None) is not None:
+                payload["_distance"] = obj.metadata.distance
+            else:
+                payload["_distance"] = None
+
+            # Include the object's UUID if available
+            if hasattr(obj, "uuid"):
+                payload["_id"] = str(obj.uuid)
+
             payloads.append(payload)
 
         return payloads

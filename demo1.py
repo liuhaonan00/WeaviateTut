@@ -105,20 +105,20 @@ if __name__ == "__main__":
     # 连接 Weaviate
     client = weaviate.connect_to_local()
 
-    collection_name = "MyCollection"
+    collection_name = "startups"
 
-    # 检查集合是否存在
-    if not check_collection_exists(client, collection_name):
-        # 创建集合
-        create_collection(client, collection_name)
-
-    # 插入数据
-    documents = ["This is a test document.", "Another document for testing."]
-    save_documents(client, collection_name, documents)
-
-    # 查询数据
-    query_results = query_vector_collection(client, collection_name, "test", 2)
-    print("查询结果:", query_results)
+    # # 检查集合是否存在
+    # if not check_collection_exists(client, collection_name):
+    #     # 创建集合
+    #     create_collection(client, collection_name)
+    #
+    # # 插入数据
+    # documents = ["This is a test document.", "Another document for testing."]
+    # save_documents(client, collection_name, documents)
+    #
+    # # 查询数据
+    # query_results = query_vector_collection(client, collection_name, "test", 2)
+    # print("查询结果:", query_results)
 
     # 删除集合
     delete_collection(client, collection_name)
