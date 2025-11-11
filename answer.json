@@ -1,0 +1,47 @@
+[
+  {
+    "city": "Berlin",
+    "name": "Rocketmiles",
+    "title": "Rocketmiles",
+    "link": "http://www.Rocketmiles.com",
+    "text": "Fueling more vacations\nWe enable our customers to travel more, travel better and travel further. 20M+ consumers stock away miles & points to satisfy their wanderlust.\nFlying around or using credit cards are the only good ways to fill the stockpile today. We've built the third way. Customers ...",
+    "_distance": 0.5216097831726074,
+    "_id": "e0b8b34f-cf8c-4f72-8a54-cbd0b2a1098e"
+  },
+  {
+    "city": "Berlin",
+    "name": "NowBoarding",
+    "title": "NowBoarding",
+    "link": "https://nowboarding.club/",
+    "text": "Invite-only mailing list.\n\nWe search the best weekend and long-haul flight deals\nso you can book before everyone else.",
+    "_distance": 0.6964436769485474,
+    "_id": "adc93513-a2c3-4d09-b2d4-148f0263fd63"
+  },
+  {
+    "city": "Berlin",
+    "name": "The Boeing Company",
+    "title": "The Boeing Company",
+    "link": "http://www.boeing.com",
+    "text": "",
+    "_distance": 0.7598177790641785,
+    "_id": "93e56e8c-953f-42b2-a425-76fe66915e30"
+  },
+  {
+    "city": "Chicago",
+    "link": "http://styleseek.com",
+    "title": "StyleSeek",
+    "name": "StyleSeek",
+    "text": "Personalized e-commerce for lifestyle products\nStyleSeek is a personalized e-commerce site for lifestyle products.\nIt works across the style spectrum by enabling users (both men and women) to create and refine their unique StyleDNA.\nStyleSeek also promotes new products via its email newsletter, 100% personalized ...",
+    "_distance": 0.8490387797355652,
+    "_id": "cd07d516-cf72-4110-9e3a-c035cd3d3803"
+  },
+  {
+    "city": "Chicago",
+    "name": "Hyde Park Angels",
+    "title": "Hyde Park Angels",
+    "link": "http://hydeparkangels.com",
+    "text": "Hyde Park Angels is the largest and most active angel group in the Midwest. With a membership of over 100 successful entrepreneurs, executives, and venture capitalists, the organization prides itself on providing critical strategic expertise to entrepreneurs and ...",
+    "_distance": 0.8610889315605164,
+    "_id": "a75e3f27-3bc7-4c52-a1e5-de0e7774f7b9"
+  }
+]
